@@ -666,6 +666,35 @@ class VM:
     def op_assert(self, args):
         if self.pop() == 0:
             raise VMError(f'ASSERT {args[0]}: тест не пройден')
+    def op_call(self, args):
+        addr, n = args
+
+        if len(self.frames) >= FRAME_LIMIT:
+            raise VMError('слишком глубокая рекурсия')
+
+        if n > NLOCALS:
+            raise VMError('слишком много аргументов')
+
+        values = [self.pop() for _ in range(n)]
+        values.reverse()
+
+        frame = Frame(ret=self.pc, base=len(self.stack))
+        frame.locals[:n] = values
+        self.frames.append(frame)
+        self.pc = addr
+
+    def op_ret(self, args):
+        if len(self.frames) == 1:
+            raise VMError('RET из главной программы')
+
+        value = self.pop()
+        frame = self.frame
+
+        del self.stack[frame.base:]
+
+        self.frames.pop()
+        self.pc = frame.ret
+        self.push(value)
     # ── ГЛАВА 6: корни ──────────────────────────────────────────────────
     def roots(self):
         """Все значения, с которых сборщик начинает обход:
@@ -833,7 +862,7 @@ def main(argv=None):
     s.add_argument('--heap', type=int, help='заменить ёмкость кучи')
     s.add_argument('--out', default='out', help='папка для PNG')
     s.add_argument('--trace', action='store_true', help='печатать каждую команду (в stderr)')
-    s = sub.add_parser('bench', help='замер скорости (глава 7)')
+    s = sub.add_parser('bench', help='замер скорости')
     s.add_argument('file')
     s.add_argument('--profile', action='store_true', help='показать, где тратится время')
     a = p.parse_args(argv)

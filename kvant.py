@@ -324,6 +324,7 @@ def x2(a, b):
 
 
 def x3(a, b):
+    return wrap32(a | b)
 
 HIDDEN = {'X1': x1, 'X2': x2, 'X3': x3}
 

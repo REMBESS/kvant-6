@@ -376,6 +376,12 @@ class Heap:
 
         obj = HeapObject(n, fill)
 
+        if not self.no_limit and self.used + n + 1 > self.capacity:
+            self.collect(vm)
+
+            if self.used + n + 1 > self.capacity:
+                raise VMError('OUT OF MEMORY')
+
         self.objects.append(obj)
         self.used += n + 1
         self.peak = max(self.peak, self.used)
@@ -393,7 +399,36 @@ class Heap:
         #           3) очистка: непомеченные -> alive = False, вернуть их слоты,
         #              помеченным снять пометку
         #           4) запись в log (vm.steps, used, 'gc_after')
-        raise NotImplementedError('Глава 6: Heap.collect')
+        self.gc_count += 1
+        self.log.append((vm.steps, self.used, 'gc_before'))
+
+        todo = [v for v in vm.roots() if isinstance(v, HeapObject)]
+
+        while todo:
+            obj = todo.pop()
+
+            if obj.marked:
+                continue
+
+            obj.marked = True
+
+            for v in obj.items:
+                if isinstance(v, HeapObject):
+                    todo.append(v)
+
+        survivors = []
+
+        for obj in self.objects:
+            if obj.marked:
+                obj.marked = False
+                survivors.append(obj)
+            else:
+                obj.alive = False
+                self.used -= len(obj.items) + 1
+                self.freed += 1
+
+        self.objects = survivors
+        self.log.append((vm.steps, self.used, 'gc_after'))
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -783,7 +818,12 @@ class VM:
         """Все значения, с которых сборщик начинает обход:
         стек операндов, локальные ВСЕХ кадров, глобальные."""
         # TODO 6.1  Удобно сделать генератором:  yield from self.stack  и т. д.
-        raise NotImplementedError('Глава 6: VM.roots')
+        yield from self.stack
+
+        for frame in self.frames:
+            yield from frame.locals
+
+        yield from self.globals
 
 
 def _short(v):
@@ -822,7 +862,39 @@ def save_png(screen, path, scale=10):
 def plot_heap(log, capacity, path):
     """График занятости кучи (глава 6). По горизонтали — номер команды, по вертикали — used."""
     # TODO 6.4  matplotlib: точки из log, линия ёмкости (axhline), моменты сборок.
-    print('(график кучи ещё не написан — глава 6)')
+    import matplotlib.pyplot as plt
+
+    steps = [step for step, used, event in log]
+    slots = [used for step, used, event in log]
+
+    fig, ax = plt.subplots(figsize=(10, 4.8))
+
+    ax.step(steps, slots, where='post',
+            color='#126784', label='Занято')
+
+    ax.axhline(capacity, color='#ad392b',
+               linestyle='--', label=f'Ёмкость ({capacity})')
+
+    for event, label, color in [('gc_before', 'До сборки', '#e58a21'),
+                                ('gc_after', 'После сборки', '#17804c')]:
+        x = [step for step, used, e in log if e == event]
+        y = [used for step, used, e in log if e == event]
+
+        ax.scatter(x, y, color=color, label=label, zorder=3)
+
+    ax.set(xlabel='Номер команды',
+           ylabel='Занято слотов',
+           title='Занятость кучи при выполнении картриджа')
+
+    ax.set_ylim(bottom=0)
+    ax.grid(axis='y', alpha=0.2)
+
+    ax.legend(loc='upper center',
+              bbox_to_anchor=(0.5, -0.16), ncol=4)
+
+    fig.tight_layout()
+    fig.savefig(path, dpi=140)
+    plt.close(fig)
 
 
 BENCH_EXPECTED = 'БЕНЧМАРК: КОЛЛАЦ, N = 5000\nЛУЧШЕЕ n = 3711, ДЛИНА = 237\nСУММА ДЛИН = 387940\n'

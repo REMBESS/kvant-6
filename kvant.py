@@ -319,6 +319,7 @@ def x1(a, b):                       #Поиск НОД
     return wrap32(a)
 
 def x2(a, b):
+    return min(a, b)
 
 
 
